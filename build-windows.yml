@@ -1,0 +1,49 @@
+name: Build WILK Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'src/**'
+      - 'requirements.txt'
+      - 'installer/**'
+      - 'build_windows.ps1'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Build Windows application
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --name WILK-v3 --collect-all keyring --hidden-import keyring.backends.Windows src/app.py
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path $env:ProgramFiles(x86) 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw 'Nie znaleziono ISCC.exe' }
+          & $iscc 'installer/WILK-v3.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Budowanie instalatora nie powiodło się.' }
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WILK-v3-Windows-Installer
+          path: installer/Output/WILK-v3-Setup-3.0.0.exe
+          if-no-files-found: error
+          retention-days: 30
